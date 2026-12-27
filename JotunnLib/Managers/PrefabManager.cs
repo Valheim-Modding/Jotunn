@@ -97,6 +97,10 @@ namespace Jotunn.Managers
             // some assets from locations may only be available now, clear the cache to resolve later mocks correctly
             [HarmonyPatch(typeof(ZoneSystem), nameof(ZoneSystem.SetupLocations)), HarmonyPrefix, HarmonyPriority(Priority.High)]
             private static void ZoneSystem_ClearPrefabCache(ZoneSystem __instance) => Cache.Clear();
+
+            // the loading screen still covers the frame the player spawns in and the surrounding vanilla locations are loaded by now
+            [HarmonyPatch(typeof(Game), nameof(Game.SpawnPlayer)), HarmonyPostfix]
+            private static void Game_WarmupPrefabCache() => Instance.WarmupPrefabCache();
         }
 
         /// <summary>
@@ -447,6 +451,28 @@ namespace Jotunn.Managers
         }
 
         /// <summary>
+        ///     Mocks of soft referenced assets are resolved when the asset is loaded, usually while a location or dungeon is placed.
+        ///     Builds the GameObject cache beforehand, otherwise the first of these assets freezes the running game.
+        /// </summary>
+        private void WarmupPrefabCache()
+        {
+            if (!AssetManager.Instance.HasAssetsToResolve)
+            {
+                return;
+            }
+
+            try
+            {
+                Cache.GetPrefabs(typeof(GameObject));
+            }
+            catch (Exception ex)
+            {
+                // an exception would abort the spawn and make the game respawn the player over and over
+                Logger.LogWarning($"Exception caught while building the prefab cache: {ex}");
+            }
+        }
+
+        /// <summary>
         ///     Global cache of Unity Objects by asset name.<br />
         ///     Built on first access of every type and is cleared on scene change.
         /// </summary>
@@ -463,6 +489,13 @@ namespace Jotunn.Managers
             /// <returns></returns>
             public static Object GetPrefab(Type type, string name)
             {
+                if (type == typeof(Transform))
+                {
+                    // a Transform shares the name of its GameObject, caching both would scan every loaded object twice
+                    GameObject prefab = GetPrefab<GameObject>(name);
+                    return prefab ? prefab.transform : null;
+                }
+
                 if (AssetManager.Instance.IsReady())
                 {
                     SoftReference<Object> asset = AssetManager.Instance.GetSoftReference(type, name);
