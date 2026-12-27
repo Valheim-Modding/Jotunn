@@ -35,6 +35,7 @@ namespace Jotunn.Managers
 
         private GameObject ResolvedAssetsContainer;
         private Dictionary<AssetID, MockResolutionContext> assetsToResolve = new Dictionary<AssetID, MockResolutionContext>();
+        internal bool HasAssetsToResolve => assetsToResolve.Count > 0;
 
         /// <summary>
         ///     Event that is invoked when the soft referenceable system is ready to be used.
